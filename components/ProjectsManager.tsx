@@ -1,0 +1,390 @@
+
+"use client";
+
+import { useEffect, useState } from "react";
+
+type ProjectStatus = "Planning" | "In Progress" | "Completed";
+
+type Project = {
+  id: string;
+  name: string;
+  description: string;
+  techStack: string;
+  status: ProjectStatus;
+};
+
+const initialProjects: Project[] = [
+  {
+    id: "1",
+    name: "DevOpsAI",
+    description: "AI-powered developer and DevOps management platform.",
+    techStack: "Next.js, TypeScript, Node.js",
+    status: "In Progress",
+  },
+  {
+    id: "2",
+    name: "E-commerce Platform",
+    description: "Full-stack shopping and order management application.",
+    techStack: "React, Express, MongoDB",
+    status: "Planning",
+  },
+];
+
+const emptyForm = {
+  name: "",
+  description: "",
+  techStack: "",
+  status: "Planning" as ProjectStatus,
+};
+
+export default function ProjectsManager() {
+  const [projects, setProjects] = useState<Project[]>(initialProjects);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("All");
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState(emptyForm);
+  const [loaded, setLoaded] = useState(false);
+
+  // Load saved projects when the component opens
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("devopsai-projects");
+
+      if (saved) {
+        const parsed = JSON.parse(saved);
+
+        if (Array.isArray(parsed)) {
+          setProjects(parsed);
+        }
+      }
+    } catch {
+      console.error("Unable to load saved projects.");
+    }
+
+    setLoaded(true);
+  }, []);
+
+  // Save project changes to browser storage
+  useEffect(() => {
+    if (loaded) {
+      localStorage.setItem(
+        "devopsai-projects",
+        JSON.stringify(projects)
+      );
+    }
+  }, [projects, loaded]);
+
+  // Create or update a project
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+
+    if (!form.name.trim()) return;
+
+    if (editingId) {
+      setProjects((current) =>
+        current.map((project) =>
+          project.id === editingId
+            ? { ...project, ...form }
+            : project
+        )
+      );
+    } else {
+      const newProject: Project = {
+        id: crypto.randomUUID(),
+        ...form,
+      };
+
+      setProjects((current) => [...current, newProject]);
+    }
+
+    resetForm();
+  }
+
+  // Open the form for editing
+  function handleEdit(project: Project) {
+    setForm({
+      name: project.name,
+      description: project.description,
+      techStack: project.techStack,
+      status: project.status,
+    });
+
+    setEditingId(project.id);
+    setShowForm(true);
+  }
+
+  // Delete a project
+  function handleDelete(id: string) {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this project?"
+    );
+
+    if (confirmed) {
+      setProjects((current) =>
+        current.filter((project) => project.id !== id)
+      );
+    }
+  }
+
+  function resetForm() {
+    setForm(emptyForm);
+    setEditingId(null);
+    setShowForm(false);
+  }
+
+  // Search and filter projects
+  const filteredProjects = projects.filter((project) => {
+    const matchesSearch = project.name
+      .toLowerCase()
+      .includes(search.toLowerCase());
+
+    const matchesFilter =
+      filter === "All" || project.status === filter;
+
+    return matchesSearch && matchesFilter;
+  });
+
+  const counts = {
+    total: projects.length,
+    planning: projects.filter((p) => p.status === "Planning").length,
+    progress: projects.filter((p) => p.status === "In Progress").length,
+    completed: projects.filter((p) => p.status === "Completed").length,
+  };
+
+  return (
+    <main className="min-h-screen bg-[#090e1a] p-6 text-slate-100 md:p-10">
+
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-sm text-slate-500">
+            Workspace / Projects
+          </p>
+
+          <h1 className="mt-3 text-3xl font-bold">
+            Projects
+          </h1>
+
+          <p className="mt-2 text-sm text-slate-400">
+            Create and manage your development projects.
+          </p>
+        </div>
+
+        <button
+          onClick={() => {
+            resetForm();
+            setShowForm(true);
+          }}
+          className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-500"
+        >
+          + Add Project
+        </button>
+      </div>
+
+      {/* Statistics */}
+      <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[
+          { label: "Total Projects", value: counts.total },
+          { label: "Planning", value: counts.planning },
+          { label: "In Progress", value: counts.progress },
+          { label: "Completed", value: counts.completed },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="rounded-xl border border-slate-800 bg-[#111b2d] p-5"
+          >
+            <p className="text-sm text-slate-400">{item.label}</p>
+            <h2 className="mt-3 text-3xl font-bold">{item.value}</h2>
+          </div>
+        ))}
+      </div>
+
+      {/* Search and filter */}
+      <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search projects..."
+          className="flex-1 rounded-lg border border-slate-700 bg-[#111b2d] px-4 py-3 text-sm outline-none focus:border-blue-500"
+        />
+
+        <select
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className="rounded-lg border border-slate-700 bg-[#111b2d] px-4 py-3 text-sm outline-none"
+        >
+          <option value="All">All Statuses</option>
+          <option value="Planning">Planning</option>
+          <option value="In Progress">In Progress</option>
+          <option value="Completed">Completed</option>
+        </select>
+      </div>
+
+      {/* Project form */}
+      {showForm && (
+        <div className="mt-8 rounded-xl border border-blue-500/30 bg-[#111b2d] p-6">
+          <h2 className="mb-5 text-xl font-semibold">
+            {editingId ? "Edit Project" : "Create New Project"}
+          </h2>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+
+            <div>
+              <label className="mb-2 block text-sm text-slate-400">
+                Project Name *
+              </label>
+
+              <input
+                required
+                value={form.name}
+                onChange={(e) =>
+                  setForm({ ...form, name: e.target.value })
+                }
+                placeholder="Enter project name"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm text-slate-400">
+                Description
+              </label>
+
+              <textarea
+                value={form.description}
+                onChange={(e) =>
+                  setForm({ ...form, description: e.target.value })
+                }
+                placeholder="Describe your project"
+                rows={3}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm text-slate-400">
+                Technology Stack
+              </label>
+
+              <input
+                value={form.techStack}
+                onChange={(e) =>
+                  setForm({ ...form, techStack: e.target.value })
+                }
+                placeholder="React, Node.js, MongoDB"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm text-slate-400">
+                Project Status
+              </label>
+
+              <select
+                value={form.status}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    status: e.target.value as ProjectStatus,
+                  })
+                }
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm outline-none"
+              >
+                <option value="Planning">Planning</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Completed">Completed</option>
+              </select>
+            </div>
+
+            <div className="flex flex-wrap gap-3 pt-2">
+              <button
+                type="submit"
+                className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold hover:bg-blue-500"
+              >
+                {editingId ? "Update Project" : "Create Project"}
+              </button>
+
+              <button
+                type="button"
+                onClick={resetForm}
+                className="rounded-lg border border-slate-700 px-5 py-3 text-sm hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+            </div>
+
+          </form>
+        </div>
+      )}
+
+      {/* Project list */}
+      <div className="mt-8">
+        <h2 className="mb-5 text-xl font-semibold">
+          All Projects ({filteredProjects.length})
+        </h2>
+
+        {filteredProjects.length === 0 ? (
+          <div className="rounded-xl border border-slate-800 bg-[#111b2d] p-10 text-center">
+            <p className="text-slate-400">
+              No projects found.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+
+            {filteredProjects.map((project) => (
+              <div
+                key={project.id}
+                className="rounded-xl border border-slate-800 bg-[#111b2d] p-6"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="text-lg font-semibold">
+                    {project.name}
+                  </h3>
+
+                  <span className="rounded-full bg-blue-500/10 px-3 py-1 text-xs text-blue-400">
+                    {project.status}
+                  </span>
+                </div>
+
+                <p className="mt-3 text-sm leading-6 text-slate-400">
+                  {project.description || "No description provided."}
+                </p>
+
+                <div className="mt-5 border-t border-slate-800 pt-4">
+                  <p className="text-xs uppercase text-slate-500">
+                    Technology Stack
+                  </p>
+
+                  <p className="mt-2 text-sm text-slate-300">
+                    {project.techStack || "Not specified"}
+                  </p>
+                </div>
+
+                <div className="mt-5 flex gap-3">
+                  <button
+                    onClick={() => handleEdit(project)}
+                    className="rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
+                  >
+                    Edit
+                  </button>
+
+                  <button
+                    onClick={() => handleDelete(project.id)}
+                    className="rounded-lg border border-red-500/30 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+
+          </div>
+        )}
+      </div>
+
+    </main>
+  );
+}
