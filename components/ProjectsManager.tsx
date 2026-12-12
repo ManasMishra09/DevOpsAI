@@ -6,127 +6,187 @@ import { useEffect, useState } from "react";
 type ProjectStatus = "Planning" | "In Progress" | "Completed";
 
 type Project = {
-  id: string;
+  _id: string;
+  name: string;
+  description: string;
+  techStack: string;
+  status: ProjectStatus;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+type ProjectForm = {
   name: string;
   description: string;
   techStack: string;
   status: ProjectStatus;
 };
 
-const initialProjects: Project[] = [
-  {
-    id: "1",
-    name: "DevOpsAI",
-    description: "AI-powered developer and DevOps management platform.",
-    techStack: "Next.js, TypeScript, Node.js",
-    status: "In Progress",
-  },
-  {
-    id: "2",
-    name: "E-commerce Platform",
-    description: "Full-stack shopping and order management application.",
-    techStack: "React, Express, MongoDB",
-    status: "Planning",
-  },
-];
+const API_URL = "http://localhost:5000/api/projects";
 
-const emptyForm = {
+const emptyForm: ProjectForm = {
   name: "",
   description: "",
   techStack: "",
-  status: "Planning" as ProjectStatus,
+  status: "Planning",
 };
 
 export default function ProjectsManager() {
-  const [projects, setProjects] = useState<Project[]>(initialProjects);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState(emptyForm);
-  const [loaded, setLoaded] = useState(false);
+  const [form, setForm] = useState<ProjectForm>(emptyForm);
 
-  // Load saved projects when the component opens
-  useEffect(() => {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  // Fetch projects from MongoDB through Express API
+  async function fetchProjects() {
     try {
-      const saved = localStorage.getItem("devopsai-projects");
+      setLoading(true);
+      setError("");
 
-      if (saved) {
-        const parsed = JSON.parse(saved);
+      const response = await fetch(API_URL);
+      const result = await response.json();
 
-        if (Array.isArray(parsed)) {
-          setProjects(parsed);
-        }
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to fetch projects");
       }
-    } catch {
-      console.error("Unable to load saved projects.");
-    }
 
-    setLoaded(true);
-  }, []);
+      setProjects(result.data);
+    } catch (err) {
+      console.error("Fetch projects error:", err);
 
-  // Save project changes to browser storage
-  useEffect(() => {
-    if (loaded) {
-      localStorage.setItem(
-        "devopsai-projects",
-        JSON.stringify(projects)
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to connect to the backend server."
       );
+    } finally {
+      setLoading(false);
     }
-  }, [projects, loaded]);
-
-  // Create or update a project
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    if (!form.name.trim()) return;
-
-    if (editingId) {
-      setProjects((current) =>
-        current.map((project) =>
-          project.id === editingId
-            ? { ...project, ...form }
-            : project
-        )
-      );
-    } else {
-      const newProject: Project = {
-        id: crypto.randomUUID(),
-        ...form,
-      };
-
-      setProjects((current) => [...current, newProject]);
-    }
-
-    resetForm();
   }
 
-  // Open the form for editing
+  // Load projects when component opens
+  useEffect(() => {
+    fetchProjects();
+  }, []);
+
+  // Create or update project through API
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+
+    if (!form.name.trim()) {
+      setError("Project name is required.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setError("");
+      setSuccess("");
+
+      const isEditing = Boolean(editingId);
+
+      const url = isEditing
+        ? `${API_URL}/${editingId}`
+        : API_URL;
+
+      const response = await fetch(url, {
+        method: isEditing ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          ...form,
+          name: form.name.trim(),
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to save project");
+      }
+
+      await fetchProjects();
+
+      setSuccess(
+        isEditing
+          ? "Project updated successfully!"
+          : "Project created successfully!"
+      );
+
+      resetForm();
+    } catch (err) {
+      console.error("Save project error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to save project."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Open form for editing
   function handleEdit(project: Project) {
     setForm({
       name: project.name,
-      description: project.description,
-      techStack: project.techStack,
+      description: project.description || "",
+      techStack: project.techStack || "",
       status: project.status,
     });
 
-    setEditingId(project.id);
+    setEditingId(project._id);
     setShowForm(true);
+    setError("");
+    setSuccess("");
   }
 
-  // Delete a project
-  function handleDelete(id: string) {
+  // Delete project through API
+  async function handleDelete(id: string) {
     const confirmed = window.confirm(
       "Are you sure you want to delete this project?"
     );
 
-    if (confirmed) {
-      setProjects((current) =>
-        current.filter((project) => project.id !== id)
+    if (!confirmed) return;
+
+    try {
+      setError("");
+      setSuccess("");
+
+      const response = await fetch(`${API_URL}/${id}`, {
+        method: "DELETE",
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to delete project");
+      }
+
+      await fetchProjects();
+
+      setSuccess("Project deleted successfully!");
+    } catch (err) {
+      console.error("Delete project error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to delete project."
       );
     }
   }
 
+  // Reset form
   function resetForm() {
     setForm(emptyForm);
     setEditingId(null);
@@ -145,6 +205,7 @@ export default function ProjectsManager() {
     return matchesSearch && matchesFilter;
   });
 
+  // Project statistics
   const counts = {
     total: projects.length,
     planning: projects.filter((p) => p.status === "Planning").length,
@@ -174,6 +235,8 @@ export default function ProjectsManager() {
         <button
           onClick={() => {
             resetForm();
+            setError("");
+            setSuccess("");
             setShowForm(true);
           }}
           className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-500"
@@ -200,7 +263,20 @@ export default function ProjectsManager() {
         ))}
       </div>
 
-      {/* Search and filter */}
+      {/* Success and Error Messages */}
+      {error && (
+        <div className="mt-6 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
+          {error}
+        </div>
+      )}
+
+      {success && (
+        <div className="mt-6 rounded-lg border border-green-500/30 bg-green-500/10 p-4 text-sm text-green-400">
+          {success}
+        </div>
+      )}
+
+      {/* Search and Filter */}
       <div className="mt-8 flex flex-col gap-3 sm:flex-row">
         <input
           value={search}
@@ -221,7 +297,7 @@ export default function ProjectsManager() {
         </select>
       </div>
 
-      {/* Project form */}
+      {/* Project Form */}
       {showForm && (
         <div className="mt-8 rounded-xl border border-blue-500/30 bg-[#111b2d] p-6">
           <h2 className="mb-5 text-xl font-semibold">
@@ -301,14 +377,20 @@ export default function ProjectsManager() {
             <div className="flex flex-wrap gap-3 pt-2">
               <button
                 type="submit"
-                className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold hover:bg-blue-500"
+                disabled={saving}
+                className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {editingId ? "Update Project" : "Create Project"}
+                {saving
+                  ? "Saving..."
+                  : editingId
+                    ? "Update Project"
+                    : "Create Project"}
               </button>
 
               <button
                 type="button"
                 onClick={resetForm}
+                disabled={saving}
                 className="rounded-lg border border-slate-700 px-5 py-3 text-sm hover:bg-slate-800"
               >
                 Cancel
@@ -319,13 +401,29 @@ export default function ProjectsManager() {
         </div>
       )}
 
-      {/* Project list */}
+      {/* Project List */}
       <div className="mt-8">
-        <h2 className="mb-5 text-xl font-semibold">
-          All Projects ({filteredProjects.length})
-        </h2>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold">
+            All Projects ({filteredProjects.length})
+          </h2>
 
-        {filteredProjects.length === 0 ? (
+          <button
+            onClick={fetchProjects}
+            disabled={loading}
+            className="rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800 disabled:opacity-50"
+          >
+            {loading ? "Refreshing..." : "Refresh"}
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="rounded-xl border border-slate-800 bg-[#111b2d] p-10 text-center">
+            <p className="text-slate-400">
+              Loading projects from MongoDB...
+            </p>
+          </div>
+        ) : filteredProjects.length === 0 ? (
           <div className="rounded-xl border border-slate-800 bg-[#111b2d] p-10 text-center">
             <p className="text-slate-400">
               No projects found.
@@ -336,7 +434,7 @@ export default function ProjectsManager() {
 
             {filteredProjects.map((project) => (
               <div
-                key={project.id}
+                key={project._id}
                 className="rounded-xl border border-slate-800 bg-[#111b2d] p-6"
               >
                 <div className="flex items-start justify-between gap-3">
@@ -372,7 +470,7 @@ export default function ProjectsManager() {
                   </button>
 
                   <button
-                    onClick={() => handleDelete(project.id)}
+                    onClick={() => handleDelete(project._id)}
                     className="rounded-lg border border-red-500/30 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10"
                   >
                     Delete
