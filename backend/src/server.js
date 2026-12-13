@@ -6,6 +6,7 @@ require("dotenv").config();
 
 const Project = require("./models/Project");
 const githubRoutes = require("./routes/github");
+const assistantRoutes = require("./routes/assistant");
 
 const app = express();
 
@@ -15,6 +16,7 @@ app.use(cors({
 
 app.use(express.json());
 app.use("/api/github", githubRoutes);
+app.use("/api/assistant", assistantRoutes);
 
 // Health check
 app.get("/api/health", (req, res) => {
