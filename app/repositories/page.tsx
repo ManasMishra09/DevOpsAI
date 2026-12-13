@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 
 type Repository = {
   id: number;
@@ -37,9 +38,7 @@ export default function RepositoriesPage() {
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Unable to fetch repositories."
-        );
+        throw new Error(result.message || "Unable to fetch repositories.");
       }
 
       setRepositories(result.data || []);
@@ -60,12 +59,12 @@ export default function RepositoriesPage() {
 
   const filteredRepositories = useMemo(() => {
     return repositories.filter((repo) => {
+      const searchTerm = search.toLowerCase();
+
       const matchesSearch =
-        repo.name.toLowerCase().includes(search.toLowerCase()) ||
-        repo.fullName.toLowerCase().includes(search.toLowerCase()) ||
-        (repo.description || "")
-          .toLowerCase()
-          .includes(search.toLowerCase());
+        repo.name.toLowerCase().includes(searchTerm) ||
+        repo.fullName.toLowerCase().includes(searchTerm) ||
+        (repo.description || "").toLowerCase().includes(searchTerm);
 
       const matchesFilter =
         filter === "All" ||
@@ -94,13 +93,12 @@ export default function RepositoriesPage() {
     (repo) => repo.isPrivate
   ).length;
 
-  const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString("en-IN", {
+  const formatDate = (date: string) =>
+    new Date(date).toLocaleDateString("en-IN", {
       day: "numeric",
       month: "short",
       year: "numeric",
     });
-  };
 
   return (
     <div className="min-h-screen space-y-8 bg-[#09090b] p-6 text-white md:p-8">
@@ -133,26 +131,10 @@ export default function RepositoriesPage() {
       {/* Statistics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          {
-            label: "Total Repositories",
-            value: repositories.length,
-            icon: "▤",
-          },
-          {
-            label: "Public Repositories",
-            value: publicCount,
-            icon: "◉",
-          },
-          {
-            label: "Private Repositories",
-            value: privateCount,
-            icon: "🔒",
-          },
-          {
-            label: "Total Stars",
-            value: totalStars,
-            icon: "★",
-          },
+          { label: "Total Repositories", value: repositories.length, icon: "▤" },
+          { label: "Public Repositories", value: publicCount, icon: "◉" },
+          { label: "Private Repositories", value: privateCount, icon: "🔒" },
+          { label: "Total Stars", value: totalStars, icon: "★" },
         ].map((stat) => (
           <div
             key={stat.label}
@@ -187,21 +169,19 @@ export default function RepositoriesPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {(["All", "Public", "Private"] as FilterType[]).map(
-            (item) => (
-              <button
-                key={item}
-                onClick={() => setFilter(item)}
-                className={`rounded-lg px-4 py-2 text-sm transition ${
-                  filter === item
-                    ? "bg-blue-600 text-white"
-                    : "border border-zinc-800 bg-[#111113] text-zinc-400 hover:bg-zinc-800 hover:text-white"
-                }`}
-              >
-                {item}
-              </button>
-            )
-          )}
+          {(["All", "Public", "Private"] as FilterType[]).map((item) => (
+            <button
+              key={item}
+              onClick={() => setFilter(item)}
+              className={`rounded-lg px-4 py-2 text-sm transition ${
+                filter === item
+                  ? "bg-blue-600 text-white"
+                  : "border border-zinc-800 bg-[#111113] text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              }`}
+            >
+              {item}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -237,9 +217,7 @@ export default function RepositoriesPage() {
       {!loading && !error && filteredRepositories.length > 0 && (
         <>
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">
-              Your Repositories
-            </h2>
+            <h2 className="text-lg font-semibold">Your Repositories</h2>
 
             <p className="text-sm text-zinc-500">
               {filteredRepositories.length} repositories found
@@ -247,66 +225,78 @@ export default function RepositoriesPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            {filteredRepositories.map((repo) => (
-              <div
-                key={repo.id}
-                className="rounded-xl border border-zinc-800 bg-[#111113] p-5 transition hover:border-zinc-600"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="break-words text-lg font-semibold text-blue-400">
-                      {repo.name}
-                    </h3>
+            {filteredRepositories.map((repo) => {
+              const [owner, repositoryName] = repo.fullName.split("/");
 
-                    <p className="mt-1 break-all text-xs text-zinc-500">
-                      {repo.fullName}
-                    </p>
-                  </div>
+              return (
+                <div
+                  key={repo.id}
+                  className="rounded-xl border border-zinc-800 bg-[#111113] p-5 transition hover:border-zinc-600"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="break-words text-lg font-semibold text-blue-400">
+                        {repo.name}
+                      </h3>
 
-                  <span
-                    className={`shrink-0 rounded-full border px-3 py-1 text-xs ${
-                      repo.isPrivate
-                        ? "border-yellow-800 bg-yellow-950/40 text-yellow-400"
-                        : "border-green-800 bg-green-950/40 text-green-400"
-                    }`}
-                  >
-                    {repo.isPrivate ? "Private" : "Public"}
-                  </span>
-                </div>
+                      <p className="mt-1 break-all text-xs text-zinc-500">
+                        {repo.fullName}
+                      </p>
+                    </div>
 
-                <p className="mt-4 min-h-10 text-sm leading-6 text-zinc-400">
-                  {repo.description || "No description available."}
-                </p>
-
-                <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-zinc-800 pt-4 text-xs text-zinc-400">
-                  {repo.language && (
-                    <span className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-full bg-blue-400" />
-                      {repo.language}
+                    <span
+                      className={`shrink-0 rounded-full border px-3 py-1 text-xs ${
+                        repo.isPrivate
+                          ? "border-yellow-800 bg-yellow-950/40 text-yellow-400"
+                          : "border-green-800 bg-green-950/40 text-green-400"
+                      }`}
+                    >
+                      {repo.isPrivate ? "Private" : "Public"}
                     </span>
-                  )}
-
-                  <span>★ {repo.stars} Stars</span>
-
-                  <span>⑂ {repo.forks} Forks</span>
-                </div>
-
-                <div className="mt-4 flex flex-col justify-between gap-3 border-t border-zinc-800 pt-4 sm:flex-row sm:items-center">
-                  <div className="text-xs text-zinc-500">
-                    Updated: {formatDate(repo.updatedAt)}
                   </div>
 
-                  <a
-                    href={repo.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-200 transition hover:border-blue-500 hover:bg-blue-500/10"
-                  >
-                    View on GitHub ↗
-                  </a>
+                  <p className="mt-4 min-h-10 text-sm leading-6 text-zinc-400">
+                    {repo.description || "No description available."}
+                  </p>
+
+                  <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-zinc-800 pt-4 text-xs text-zinc-400">
+                    {repo.language && (
+                      <span className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full bg-blue-400" />
+                        {repo.language}
+                      </span>
+                    )}
+
+                    <span>★ {repo.stars} Stars</span>
+                    <span>⑂ {repo.forks} Forks</span>
+                  </div>
+
+                  <div className="mt-4 flex flex-col justify-between gap-3 border-t border-zinc-800 pt-4 sm:flex-row sm:items-center">
+                    <div className="text-xs text-zinc-500">
+                      Updated: {formatDate(repo.updatedAt)}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        href={`/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repositoryName)}`}
+                        className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-500"
+                      >
+                        View Details →
+                      </Link>
+
+                      <a
+                        href={repo.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-200 transition hover:border-blue-500 hover:bg-blue-500/10"
+                      >
+                        GitHub ↗
+                      </a>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </>
       )}
@@ -337,13 +327,10 @@ export default function RepositoriesPage() {
         </div>
       )}
 
-      {/* Footer information */}
+      {/* Footer */}
       {!loading && !error && repositories.length > 0 && (
         <div className="flex flex-wrap justify-between gap-3 text-xs text-zinc-500">
-          <span>
-            Connected to GitHub through DevOpsAI Backend
-          </span>
-
+          <span>Connected to GitHub through DevOpsAI Backend</span>
           <span>Total forks: {totalForks}</span>
         </div>
       )}
