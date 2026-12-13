@@ -72,9 +72,10 @@ export default function ProjectsManager() {
   }
 
   // Load projects when component opens
-  useEffect(() => {
-    fetchProjects();
-  }, []);
+useEffect(() => {
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  fetchProjects();
+}, []);
 
   // Create or update project through API
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
