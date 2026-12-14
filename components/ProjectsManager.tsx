@@ -2,6 +2,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import API_BASE_URL from "@/lib/api";
+
 
 type ProjectStatus = "Planning" | "In Progress" | "Completed";
 
@@ -22,7 +24,7 @@ type ProjectForm = {
   status: ProjectStatus;
 };
 
-const API_URL = "http://localhost:5000/api/projects";
+const API_URL = `${API_BASE_URL}/api/projects`;
 
 const emptyForm: ProjectForm = {
   name: "",
