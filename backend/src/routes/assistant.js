@@ -5,6 +5,7 @@ const { GoogleGenAI } = require("@google/genai");
 const router = express.Router();
 
 const MODEL_NAME = "gemini-3.5-flash-lite";
+const MAX_RETRIES = 2;
 
 const SYSTEM_INSTRUCTION = `
 You are DevOpsAI Assistant, an expert AI assistant for software developers
@@ -27,6 +28,40 @@ Guidelines:
 - Never request passwords, API keys or private credentials.
 - Warn users before suggesting destructive commands.
 `;
+
+const delay = (ms) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+const generateWithRetry = async (ai, conversation) => {
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      return await ai.models.generateContent({
+        model: MODEL_NAME,
+        contents: conversation,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          temperature: 0.7,
+          maxOutputTokens: 2048
+        }
+      });
+    } catch (error) {
+      const status = Number(error.status || error.code);
+
+      if (status === 503 && attempt < MAX_RETRIES) {
+        const waitTime = 1000 * Math.pow(2, attempt);
+
+        console.log(
+          `Gemini temporarily unavailable. Retry ${attempt + 1}/${MAX_RETRIES} in ${waitTime}ms.`
+        );
+
+        await delay(waitTime);
+        continue;
+      }
+
+      throw error;
+    }
+  }
+};
 
 router.post("/chat", async (req, res) => {
   try {
@@ -76,19 +111,9 @@ router.post("/chat", async (req, res) => {
       parts: [{ text: item.content.trim() }]
     }));
 
-    const ai = new GoogleGenAI({
-      apiKey
-    });
+    const ai = new GoogleGenAI({ apiKey });
 
-    const response = await ai.models.generateContent({
-      model: MODEL_NAME,
-      contents: conversation,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        temperature: 0.7,
-        maxOutputTokens: 2048
-      }
-    });
+    const response = await generateWithRetry(ai, conversation);
 
     const reply = response.text;
 
@@ -109,34 +134,40 @@ router.post("/chat", async (req, res) => {
     });
 
   } catch (error) {
-  console.error("========== GEMINI DEBUG ==========");
-  console.error("HTTP Status:", error.status || error.code || "Unknown");
-  console.error("Error Name:", error.name);
-  console.error("Error Message:", error.message);
-  console.error("Error Details:", JSON.stringify(error.errorDetails || error.details || [], null, 2));
-  console.error("==================================");
+    const status = Number(error.status || error.code);
 
-  const status = Number(error.status || error.code);
+    console.error("========== GEMINI ERROR ==========");
+    console.error("HTTP Status:", status || "Unknown");
+    console.error("Error Name:", error.name);
+    console.error("Error Message:", error.message);
+    console.error("==================================");
 
-  if (status === 429) {
-    return res.status(429).json({
+    if (status === 429) {
+      return res.status(429).json({
+        success: false,
+        message: "Gemini usage limit reached. Please try again later."
+      });
+    }
+
+    if (status === 503) {
+      return res.status(503).json({
+        success: false,
+        message: "Gemini is temporarily experiencing high demand. Please try again shortly."
+      });
+    }
+
+    if (status === 401 || status === 403) {
+      return res.status(502).json({
+        success: false,
+        message: "Gemini API authentication or access failed. Check your API key and model access."
+      });
+    }
+
+    return res.status(500).json({
       success: false,
-      message: "Gemini usage limit reached. Please try again later."
+      message: "Unable to generate an AI response. Please try again."
     });
   }
-
-  if (status === 401 || status === 403) {
-    return res.status(502).json({
-      success: false,
-      message: "Gemini API authentication or access failed. Check your API key and model access."
-    });
-  }
-
-  return res.status(500).json({
-    success: false,
-    message: "Unable to generate an AI response. Please try again."
-  });
-}
 });
 
 module.exports = router;
