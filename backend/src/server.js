@@ -18,6 +18,15 @@ app.use(express.json());
 app.use("/api/github", githubRoutes);
 app.use("/api/assistant", assistantRoutes);
 
+app.get("/", (req, res) => {
+  res.status(200).json({
+    message: "Welcome to DevOpsAI API",
+    status: "Running",
+    health: "/api/health",
+    version: "1.0.0"
+  });
+});
+
 // Health check
 app.get("/api/health", (req, res) => {
   res.status(200).json({
