@@ -11,7 +11,11 @@ const assistantRoutes = require("./routes/assistant");
 const app = express();
 
 app.use(cors({
-  origin: "http://localhost:3000"
+  origin: [
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "https://dev-ops-ai-beta.vercel.app"
+  ]
 }));
 
 app.use(express.json());

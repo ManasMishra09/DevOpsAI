@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import API_BASE_URL from "@/lib/api";
 
 type Repository = {
   id: number;
@@ -20,7 +21,7 @@ type Repository = {
 
 type FilterType = "All" | "Public" | "Private";
 
-const API_URL = "http://localhost:5000/api/github/repos";
+const API_URL = `${API_BASE_URL}/api/github/repos`;
 
 export default function RepositoriesPage() {
   const [repositories, setRepositories] = useState<Repository[]>([]);

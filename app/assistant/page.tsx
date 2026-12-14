@@ -6,6 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import "highlight.js/styles/github-dark.css";
+import API_BASE_URL from "@/lib/api";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -56,7 +57,7 @@ export default function AssistantPage() {
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/assistant/chat",
+        `${API_BASE_URL}/api/assistant/chat`,
         {
           method: "POST",
           headers: {
@@ -267,7 +268,7 @@ export default function AssistantPage() {
 
             <p className="mb-8 max-w-md text-sm text-gray-400">
               Ask questions, debug code, understand errors, or explore
-              DevOps concepts. I'm here to help you build better software.
+              DevOps concepts. I&apos;m here to help you build better software.
             </p>
 
             <div className="grid w-full max-w-2xl gap-3 sm:grid-cols-2">

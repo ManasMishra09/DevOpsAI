@@ -3,8 +3,9 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import API_BASE_URL from "@/lib/api";
 
-const API_BASE = "http://localhost:5000/api/github";
+const API_BASE = `${API_BASE_URL}/api/github`;
 
 interface Repository {
   id: number;
