@@ -1,6 +1,8 @@
 
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
+const { rateLimit } = require("express-rate-limit");
 const mongoose = require("mongoose");
 require("dotenv").config();
 
@@ -10,6 +12,10 @@ const assistantRoutes = require("./routes/assistant");
 
 const app = express();
 
+// Security headers
+app.use(helmet());
+
+// CORS configuration
 app.use(cors({
   origin: [
     "http://localhost:3000",
@@ -18,10 +24,29 @@ app.use(cors({
   ]
 }));
 
-app.use(express.json());
+// Request body size limit
+app.use(express.json({ limit: "1mb" }));
+
+// API rate limiter
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many requests. Please try again later."
+  }
+});
+
+// Apply rate limiting to API routes
+app.use("/api", apiLimiter);
+
+// API routes
 app.use("/api/github", githubRoutes);
 app.use("/api/assistant", assistantRoutes);
 
+// Root endpoint
 app.get("/", (req, res) => {
   res.status(200).json({
     message: "Welcome to DevOpsAI API",
@@ -33,12 +58,14 @@ app.get("/", (req, res) => {
 
 // Health check
 app.get("/api/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "DevOpsAI API is running",
-    database: mongoose.connection.readyState === 1
-      ? "Connected"
-      : "Disconnected"
+  const databaseConnected = mongoose.connection.readyState === 1;
+
+  res.status(databaseConnected ? 200 : 503).json({
+    success: databaseConnected,
+    message: databaseConnected
+      ? "DevOpsAI API is running"
+      : "Database connection unavailable",
+    database: databaseConnected ? "Connected" : "Disconnected"
   });
 });
 
@@ -53,7 +80,8 @@ app.get("/api/projects", async (req, res) => {
       data: projects
     });
   } catch (error) {
-    
+    console.error("Get projects error:", error.message);
+
     res.status(500).json({
       success: false,
       message: "Failed to retrieve projects"
@@ -78,6 +106,25 @@ app.post("/api/projects", async (req, res) => {
       });
     }
 
+    if (
+      typeof description !== "string" ||
+      typeof techStack !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Description and techStack must be strings"
+      });
+    }
+
+    if (name.trim().length > 100 ||
+        description.length > 2000 ||
+        techStack.length > 500) {
+      return res.status(400).json({
+        success: false,
+        message: "One or more project fields exceed the allowed length"
+      });
+    }
+
     const newProject = await Project.create({
       name: name.trim(),
       description,
@@ -91,13 +138,14 @@ app.post("/api/projects", async (req, res) => {
       data: newProject
     });
   } catch (error) {
-    
     if (error.name === "ValidationError") {
       return res.status(400).json({
         success: false,
         message: error.message
       });
     }
+
+    console.error("Create project error:", error.message);
 
     res.status(500).json({
       success: false,
@@ -126,6 +174,27 @@ app.put("/api/projects/:id", async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Project name cannot be empty"
+      });
+    }
+
+    if (
+      (description !== undefined && typeof description !== "string") ||
+      (techStack !== undefined && typeof techStack !== "string")
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Description and techStack must be strings"
+      });
+    }
+
+    if (
+      (name !== undefined && name.trim().length > 100) ||
+      (description !== undefined && description.length > 2000) ||
+      (techStack !== undefined && techStack.length > 500)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "One or more project fields exceed the allowed length"
       });
     }
 
@@ -165,6 +234,8 @@ app.put("/api/projects/:id", async (req, res) => {
       });
     }
 
+    console.error("Update project error:", error.message);
+
     res.status(500).json({
       success: false,
       message: "Failed to update project"
@@ -198,6 +269,8 @@ app.delete("/api/projects/:id", async (req, res) => {
       message: "Project deleted successfully"
     });
   } catch (error) {
+    console.error("Delete project error:", error.message);
+
     res.status(500).json({
       success: false,
       message: "Failed to delete project"
