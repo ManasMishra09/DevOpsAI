@@ -4,7 +4,6 @@
 import { useEffect, useState } from "react";
 import API_BASE_URL from "@/lib/api";
 
-
 type ProjectStatus = "Planning" | "In Progress" | "Completed";
 
 type Project = {
@@ -24,7 +23,46 @@ type ProjectForm = {
   status: ProjectStatus;
 };
 
+type ApiResponse<T = unknown> = {
+  success: boolean;
+  message?: string;
+  data: T;
+};
+
 const API_URL = `${API_BASE_URL}/api/projects`;
+
+async function apiRequest<T = unknown>(
+  url: string,
+  options?: RequestInit
+): Promise<ApiResponse<T>> {
+  let response: Response;
+
+  try {
+    response = await fetch(url, options);
+  } catch {
+    throw new Error(
+      "Unable to connect to DevOpsAI server. Please check your internet connection or try again later."
+    );
+  }
+
+  let result: ApiResponse<T>;
+
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error(
+      "The server returned an invalid response. Please try again."
+    );
+  }
+
+  if (!response.ok || !result.success) {
+    throw new Error(
+      result.message || `Request failed with status ${response.status}`
+    );
+  }
+
+  return result;
+}
 
 const emptyForm: ProjectForm = {
   name: "",
@@ -43,41 +81,40 @@ export default function ProjectsManager() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
   // Fetch projects from MongoDB through Express API
-  async function fetchProjects() {
+  async function fetchProjects(): Promise<boolean> {
     try {
       setLoading(true);
       setError("");
 
-      const response = await fetch(API_URL);
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Unable to fetch projects");
-      }
+      const result = await apiRequest<Project[]>(API_URL);
 
       setProjects(result.data);
+      return true;
     } catch (err) {
       console.error("Fetch projects error:", err);
 
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to connect to the backend server."
+          : "Unable to load projects. Please try again."
       );
+
+      return false;
     } finally {
       setLoading(false);
     }
   }
 
   // Load projects when component opens
-useEffect(() => {
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  fetchProjects();
-}, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchProjects();
+  }, []);
 
   // Create or update project through API
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -99,7 +136,7 @@ useEffect(() => {
         ? `${API_URL}/${editingId}`
         : API_URL;
 
-      const response = await fetch(url, {
+      await apiRequest(url, {
         method: isEditing ? "PUT" : "POST",
         headers: {
           "Content-Type": "application/json",
@@ -110,28 +147,24 @@ useEffect(() => {
         }),
       });
 
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Unable to save project");
-      }
-
-      await fetchProjects();
-
-      setSuccess(
-        isEditing
-          ? "Project updated successfully!"
-          : "Project created successfully!"
-      );
+      const refreshed = await fetchProjects();
 
       resetForm();
+
+      setSuccess(
+        refreshed
+          ? isEditing
+            ? "Project updated successfully!"
+            : "Project created successfully!"
+          : "Project saved successfully, but the project list could not be refreshed."
+      );
     } catch (err) {
       console.error("Save project error:", err);
 
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to save project."
+          : "Unable to save project. Please try again."
       );
     } finally {
       setSaving(false);
@@ -162,30 +195,31 @@ useEffect(() => {
     if (!confirmed) return;
 
     try {
+      setDeletingId(id);
       setError("");
       setSuccess("");
 
-      const response = await fetch(`${API_URL}/${id}`, {
+      const result = await apiRequest(`${API_URL}/${id}`, {
         method: "DELETE",
       });
 
-      const result = await response.json();
+      const refreshed = await fetchProjects();
 
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Unable to delete project");
-      }
-
-      await fetchProjects();
-
-      setSuccess("Project deleted successfully!");
+      setSuccess(
+        refreshed
+          ? result.message || "Project deleted successfully!"
+          : "Project deleted successfully, but the project list could not be refreshed."
+      );
     } catch (err) {
       console.error("Delete project error:", err);
 
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to delete project."
+          : "Unable to delete project. Please try again."
       );
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -467,16 +501,18 @@ useEffect(() => {
                 <div className="mt-5 flex gap-3">
                   <button
                     onClick={() => handleEdit(project)}
-                    className="rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800"
+                    disabled={deletingId === project._id}
+                    className="rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Edit
                   </button>
 
                   <button
                     onClick={() => handleDelete(project._id)}
-                    className="rounded-lg border border-red-500/30 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10"
+                    disabled={deletingId !== null}
+                    className="rounded-lg border border-red-500/30 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Delete
+                    {deletingId === project._id ? "Deleting..." : "Delete"}
                   </button>
                 </div>
               </div>
