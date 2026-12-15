@@ -82,16 +82,29 @@ app.get("/", (req, res) => {
   });
 });
 
-// Health check
+// API Health Check
 app.get("/api/health", (req, res) => {
-  const databaseConnected = mongoose.connection.readyState === 1;
+  const dbState = mongoose.connection.readyState;
 
-  res.status(databaseConnected ? 200 : 503).json({
-    success: databaseConnected,
-    message: databaseConnected
-      ? "DevOpsAI API is running"
-      : "Database connection unavailable",
-    database: databaseConnected ? "Connected" : "Disconnected"
+  const databaseStatus = {
+    0: "disconnected",
+    1: "connected",
+    2: "connecting",
+    3: "disconnecting"
+  };
+
+  const isHealthy = dbState === 1;
+
+  res.status(isHealthy ? 200 : 503).json({
+    success: isHealthy,
+    status: isHealthy ? "healthy" : "unhealthy",
+    service: "DevOpsAI Backend",
+    timestamp: new Date().toISOString(),
+    uptime: Math.floor(process.uptime()),
+    environment: process.env.NODE_ENV || "development",
+    database: {
+      status: databaseStatus[dbState] || "unknown"
+    }
   });
 });
 
