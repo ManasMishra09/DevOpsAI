@@ -9,8 +9,35 @@ require("dotenv").config();
 const Project = require("./models/Project");
 const githubRoutes = require("./routes/github");
 const assistantRoutes = require("./routes/assistant");
+const logger = require("./utils/logger");
 
 const app = express();
+
+// Request logging middleware
+app.use((req, res, next) => {
+  const startTime = Date.now();
+
+  res.on("finish", () => {
+    const duration = Date.now() - startTime;
+
+    const logData = {
+      method: req.method,
+      path: req.originalUrl.split("?")[0],
+      statusCode: res.statusCode,
+      duration: `${duration}ms`
+    };
+
+    if (res.statusCode >= 500) {
+      logger.error("HTTP request failed", logData);
+    } else if (res.statusCode >= 400) {
+      logger.warn("HTTP request warning", logData);
+    } else {
+      logger.info("HTTP request completed", logData);
+    }
+  });
+
+  next();
+});
 
 // Security headers
 app.use(helmet());
@@ -39,7 +66,6 @@ const apiLimiter = rateLimit({
   }
 });
 
-// Apply rate limiting to API routes
 app.use("/api", apiLimiter);
 
 // API routes
@@ -80,7 +106,10 @@ app.get("/api/projects", async (req, res) => {
       data: projects
     });
   } catch (error) {
-    console.error("Get projects error:", error.message);
+    logger.error("Get projects failed", {
+      error: error.message,
+      stack: error.stack
+    });
 
     res.status(500).json({
       success: false,
@@ -97,7 +126,7 @@ app.post("/api/projects", async (req, res) => {
       description = "",
       techStack = "",
       status = "Planning"
-    } = req.body;
+    } = req.body || {};
 
     if (!name || typeof name !== "string" || !name.trim()) {
       return res.status(400).json({
@@ -116,9 +145,11 @@ app.post("/api/projects", async (req, res) => {
       });
     }
 
-    if (name.trim().length > 100 ||
-        description.length > 2000 ||
-        techStack.length > 500) {
+    if (
+      name.trim().length > 100 ||
+      description.length > 2000 ||
+      techStack.length > 500
+    ) {
       return res.status(400).json({
         success: false,
         message: "One or more project fields exceed the allowed length"
@@ -145,7 +176,10 @@ app.post("/api/projects", async (req, res) => {
       });
     }
 
-    console.error("Create project error:", error.message);
+    logger.error("Create project failed", {
+      error: error.message,
+      stack: error.stack
+    });
 
     res.status(500).json({
       success: false,
@@ -158,14 +192,17 @@ app.post("/api/projects", async (req, res) => {
 app.put("/api/projects/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, description, techStack, status } = req.body;
 
+    // Validate project ID before processing the request body
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid project ID"
       });
     }
+
+    // Safely handle an empty request body
+    const { name, description, techStack, status } = req.body || {};
 
     if (
       name !== undefined &&
@@ -209,7 +246,7 @@ app.put("/api/projects/:id", async (req, res) => {
       id,
       updates,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true
       }
     );
@@ -234,7 +271,10 @@ app.put("/api/projects/:id", async (req, res) => {
       });
     }
 
-    console.error("Update project error:", error.message);
+    logger.error("Update project failed", {
+      error: error.message,
+      stack: error.stack
+    });
 
     res.status(500).json({
       success: false,
@@ -269,7 +309,10 @@ app.delete("/api/projects/:id", async (req, res) => {
       message: "Project deleted successfully"
     });
   } catch (error) {
-    console.error("Delete project error:", error.message);
+    logger.error("Delete project failed", {
+      error: error.message,
+      stack: error.stack
+    });
 
     res.status(500).json({
       success: false,
@@ -278,7 +321,45 @@ app.delete("/api/projects/:id", async (req, res) => {
   }
 });
 
-// Connect to MongoDB before starting the API server
+// Handle unknown routes
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "Route not found"
+  });
+});
+
+// Centralized error-handling middleware
+app.use((error, req, res, next) => {
+  logger.error("Unhandled application error", {
+    error: error.message,
+    stack: error.stack,
+    method: req.method,
+    path: req.originalUrl.split("?")[0]
+  });
+
+  if (res.headersSent) {
+    return next(error);
+  }
+
+  res.status(error.status || 500).json({
+    success: false,
+    message: "Internal server error"
+  });
+});
+
+// MongoDB connection monitoring
+mongoose.connection.on("disconnected", () => {
+  logger.warn("MongoDB connection disconnected");
+});
+
+mongoose.connection.on("error", (error) => {
+  logger.error("MongoDB connection error", {
+    error: error.message
+  });
+});
+
+// Start backend server
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
@@ -289,13 +370,20 @@ const startServer = async () => {
 
     await mongoose.connect(process.env.MONGODB_URI);
 
-    console.log("MongoDB Atlas connected successfully");
+    logger.info("MongoDB Atlas connected successfully");
 
     app.listen(PORT, () => {
-      console.log(`DevOpsAI Backend running on port ${PORT}`);
+      logger.info("DevOpsAI Backend started", {
+        port: PORT,
+        environment: process.env.NODE_ENV || "development"
+      });
     });
   } catch (error) {
-    console.error("Backend startup failed:", error.message);
+    logger.error("Backend startup failed", {
+      error: error.message,
+      stack: error.stack
+    });
+
     process.exit(1);
   }
 };
