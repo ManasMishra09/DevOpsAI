@@ -384,6 +384,7 @@ app.delete("/api/projects/:id", async (req, res) => {
   }
 });
 
+
 // Handle unknown routes
 app.use((req, res) => {
   res.status(404).json({
@@ -395,6 +396,7 @@ app.use((req, res) => {
 // Centralized error-handling middleware
 app.use((error, req, res, next) => {
   logger.error("Unhandled application error", {
+    requestId: req.requestId,
     error: error.message,
     stack: error.stack,
     method: req.method,
@@ -407,18 +409,28 @@ app.use((error, req, res, next) => {
 
   res.status(error.status || 500).json({
     success: false,
-    message: "Internal server error"
+    message: "Internal server error",
+    requestId: req.requestId
   });
 });
 
 // MongoDB connection monitoring
+mongoose.connection.on("connected", () => {
+  logger.info("MongoDB connection established");
+});
+
 mongoose.connection.on("disconnected", () => {
   logger.warn("MongoDB connection disconnected");
 });
 
+mongoose.connection.on("reconnected", () => {
+  logger.info("MongoDB connection re-established");
+});
+
 mongoose.connection.on("error", (error) => {
   logger.error("MongoDB connection error", {
-    error: error.message
+    error: error.message,
+    stack: error.stack
   });
 });
 
