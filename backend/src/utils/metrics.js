@@ -1,4 +1,6 @@
 
+const MAX_RECENT_REQUESTS = 20;
+
 const metrics = {
   startedAt: Date.now(),
   totalRequests: 0,
@@ -6,11 +8,12 @@ const metrics = {
   clientErrors: 0,
   serverErrors: 0,
   totalResponseTimeMs: 0,
-  statusCodes: {}
+  statusCodes: {},
+  recentRequests: []
 };
 
 // Record each completed HTTP request
-const recordRequest = (statusCode, durationMs) => {
+const recordRequest = (statusCode, durationMs, requestDetails = {}) => {
   metrics.totalRequests += 1;
   metrics.totalResponseTimeMs += durationMs;
 
@@ -23,6 +26,21 @@ const recordRequest = (statusCode, durationMs) => {
     metrics.clientErrors += 1;
   } else {
     metrics.successfulRequests += 1;
+  }
+
+  // Store recent request activity
+  metrics.recentRequests.unshift({
+    requestId: requestDetails.requestId || "N/A",
+    method: requestDetails.method || "UNKNOWN",
+    path: requestDetails.path || "UNKNOWN",
+    statusCode,
+    durationMs,
+    timestamp: new Date().toISOString()
+  });
+
+  // Keep only the latest 20 requests
+  if (metrics.recentRequests.length > MAX_RECENT_REQUESTS) {
+    metrics.recentRequests.pop();
   }
 };
 
@@ -47,6 +65,8 @@ const getMetrics = () => {
           : 0,
       statusCodes: { ...metrics.statusCodes }
     },
+
+    recentRequests: [...metrics.recentRequests],
 
     uptime: {
       seconds: Math.floor(process.uptime()),

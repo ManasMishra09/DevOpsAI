@@ -21,6 +21,14 @@ interface MetricsData {
       averageResponseTimeMs: number;
       statusCodes: Record<string, number>;
     };
+    recentRequests: {
+  requestId: string;
+  method: string;
+  path: string;
+  statusCode: number;
+  durationMs: number;
+  timestamp: string;
+}[];
     uptime: {
       seconds: number;
       startedAt: string;
@@ -91,6 +99,7 @@ export default function MonitoringPage() {
 
   const metrics = data?.metrics;
   const requests = metrics?.requests;
+  const recentRequests = metrics?.recentRequests ?? [];
   const memory = metrics?.memory;
 
   const formatUptime = (seconds: number) => {
@@ -447,6 +456,86 @@ export default function MonitoringPage() {
               )}
             </Panel>
           </section>
+          
+
+          {/* Recent API Requests */}
+          <Panel
+            title="Recent API Requests"
+            subtitle="Latest 20 completed HTTP requests"
+            icon="↻"
+          >
+            {recentRequests.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[750px] text-left">
+                  <thead>
+                    <tr className="border-b border-slate-700 text-xs uppercase tracking-wider text-slate-500">
+                      <th className="px-3 py-3">Method</th>
+                      <th className="px-3 py-3">Endpoint</th>
+                      <th className="px-3 py-3">Status</th>
+                      <th className="px-3 py-3">Duration</th>
+                      <th className="px-3 py-3">Request ID</th>
+                      <th className="px-3 py-3">Time</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {recentRequests.map((request) => {
+                      const statusColor =
+                        request.statusCode >= 500
+                          ? "bg-rose-500/10 text-rose-400"
+                          : request.statusCode >= 400
+                            ? "bg-amber-500/10 text-amber-400"
+                            : "bg-emerald-500/10 text-emerald-400";
+
+                      return (
+                        <tr
+                          key={request.requestId}
+                          className="border-b border-slate-800/80 text-sm last:border-0 hover:bg-slate-800/30"
+                        >
+                          <td className="px-3 py-4 font-semibold text-blue-400">
+                            {request.method}
+                          </td>
+
+                          <td className="max-w-[220px] truncate px-3 py-4 font-mono text-xs text-slate-300">
+                            {request.path}
+                          </td>
+
+                          <td className="px-3 py-4">
+                            <span
+                              className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${statusColor}`}
+                            >
+                              {request.statusCode}
+                            </span>
+                          </td>
+
+                          <td className="px-3 py-4 text-slate-300">
+                            {request.durationMs} ms
+                          </td>
+
+                          <td
+                            className="max-w-[160px] truncate px-3 py-4 font-mono text-xs text-slate-500"
+                            title={request.requestId}
+                          >
+                            {request.requestId}
+                          </td>
+
+                          <td className="whitespace-nowrap px-3 py-4 text-xs text-slate-400">
+                            {new Date(request.timestamp).toLocaleTimeString()}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-700 p-8 text-center">
+                <p className="text-sm text-slate-400">
+                  No recent API requests recorded yet.
+                </p>
+              </div>
+            )}
+          </Panel>
 
           {/* Footer */}
           <footer className="flex flex-col justify-between gap-2 border-t border-slate-800 pt-5 text-xs text-slate-500 sm:flex-row sm:items-center">

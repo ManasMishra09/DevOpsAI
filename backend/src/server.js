@@ -40,7 +40,11 @@ app.use((req, res, next) => {
   res.on("finish", () => {
     const duration = Date.now() - startTime;
 
-    recordRequest(res.statusCode, duration);
+    recordRequest(res.statusCode, duration, {
+  requestId: req.requestId,
+  method: req.method,
+  path: req.originalUrl.split("?")[0]
+});
 
     const logData = {
       requestId: req.requestId,
