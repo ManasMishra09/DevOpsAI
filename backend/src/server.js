@@ -109,7 +109,8 @@ app.get("/", (req, res) => {
   });
 });
 
-// API Health Check
+
+
 app.get("/api/health", (req, res) => {
   const dbState = mongoose.connection.readyState;
 
@@ -120,20 +121,90 @@ app.get("/api/health", (req, res) => {
     3: "disconnecting"
   };
 
-  const isHealthy = dbState === 1;
+  const database = databaseStatus[dbState] || "unknown";
 
-  res.status(isHealthy ? 200 : 503).json({
-    success: isHealthy,
-    status: isHealthy ? "healthy" : "unhealthy",
+  // Get current application metrics
+  const currentMetrics = getMetrics();
+  const requests = currentMetrics.requests;
+
+  // Alert thresholds
+  const MAX_RESPONSE_TIME_MS = 1000;
+  const MAX_SERVER_ERROR_RATE = 5;
+
+  // Calculate server error rate
+  const serverErrorRate =
+    requests.total > 0
+      ? Number(
+          ((requests.serverErrors / requests.total) * 100).toFixed(2)
+        )
+      : 0;
+
+  const averageResponseTimeMs = requests.averageResponseTimeMs;
+
+  // Collect alerts
+  const alerts = [];
+
+  if (database !== "connected") {
+    alerts.push({
+      code: "DATABASE_DISCONNECTED",
+      severity: "critical",
+      message: "MongoDB is not connected."
+    });
+  }
+
+  if (averageResponseTimeMs > MAX_RESPONSE_TIME_MS) {
+    alerts.push({
+      code: "HIGH_RESPONSE_TIME",
+      severity: "warning",
+      message: "Average API response time exceeded the threshold.",
+      currentValue: averageResponseTimeMs,
+      threshold: MAX_RESPONSE_TIME_MS
+    });
+  }
+
+  if (serverErrorRate > MAX_SERVER_ERROR_RATE) {
+    alerts.push({
+      code: "HIGH_SERVER_ERROR_RATE",
+      severity: "warning",
+      message: "Server error rate exceeded the threshold.",
+      currentValue: serverErrorRate,
+      threshold: MAX_SERVER_ERROR_RATE
+    });
+  }
+
+  // Determine overall service status
+  const isUnhealthy = database !== "connected";
+  const isDegraded = alerts.length > 0 && !isUnhealthy;
+
+  const status = isUnhealthy
+    ? "unhealthy"
+    : isDegraded
+      ? "degraded"
+      : "healthy";
+
+  res.status(isUnhealthy ? 503 : 200).json({
+    success: !isUnhealthy,
+    status,
     service: "DevOpsAI Backend",
     timestamp: new Date().toISOString(),
     uptime: Math.floor(process.uptime()),
-    environment: process.env.NODE_ENV || "development",
+
     database: {
-      status: databaseStatus[dbState] || "unknown"
-    }
+      status: database
+    },
+
+    checks: {
+      averageResponseTimeMs,
+      maxResponseTimeMs: MAX_RESPONSE_TIME_MS,
+      serverErrorRate,
+      maxServerErrorRate: MAX_SERVER_ERROR_RATE
+    },
+
+    alerts
   });
 });
+
+
 
 
 // API Metrics Endpoint
