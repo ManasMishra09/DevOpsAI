@@ -245,8 +245,11 @@ app.get("/api/projects", async (req, res) => {
     });
   } catch (error) {
     logger.error("Get projects failed", {
-      error: error.message,
-      stack: error.stack
+      requestId: req.requestId,
+  method: req.method,
+  path: req.originalUrl.split("?")[0],
+  error: error.message,
+  stack: error.stack
     });
 
     res.status(500).json({
@@ -315,8 +318,11 @@ app.post("/api/projects", async (req, res) => {
     }
 
     logger.error("Create project failed", {
-      error: error.message,
-      stack: error.stack
+      requestId: req.requestId,
+  method: req.method,
+  path: req.originalUrl.split("?")[0],
+  error: error.message,
+  stack: error.stack
     });
 
     res.status(500).json({
@@ -410,8 +416,11 @@ app.put("/api/projects/:id", async (req, res) => {
     }
 
     logger.error("Update project failed", {
-      error: error.message,
-      stack: error.stack
+      requestId: req.requestId,
+  method: req.method,
+  path: req.originalUrl.split("?")[0],
+  error: error.message,
+  stack: error.stack
     });
 
     res.status(500).json({
@@ -448,8 +457,11 @@ app.delete("/api/projects/:id", async (req, res) => {
     });
   } catch (error) {
     logger.error("Delete project failed", {
-      error: error.message,
-      stack: error.stack
+      requestId: req.requestId,
+  method: req.method,
+  path: req.originalUrl.split("?")[0],
+  error: error.message,
+  stack: error.stack
     });
 
     res.status(500).json({
