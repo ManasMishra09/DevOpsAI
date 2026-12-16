@@ -10,6 +10,7 @@ const Project = require("./models/Project");
 const githubRoutes = require("./routes/github");
 const assistantRoutes = require("./routes/assistant");
 const logger = require("./utils/logger");
+const { recordRequest, getMetrics } = require("./utils/metrics");
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.use((req, res, next) => {
 
   res.on("finish", () => {
     const duration = Date.now() - startTime;
+    recordRequest(res.statusCode, duration);
 
     const logData = {
       method: req.method,
@@ -107,6 +109,33 @@ app.get("/api/health", (req, res) => {
     }
   });
 });
+
+
+// API Metrics Endpoint
+app.get("/api/metrics", (req, res) => {
+  const dbState = mongoose.connection.readyState;
+
+  const databaseStatus = {
+    0: "disconnected",
+    1: "connected",
+    2: "connecting",
+    3: "disconnecting"
+  };
+
+  res.status(200).json({
+    success: true,
+    service: "DevOpsAI Backend",
+    timestamp: new Date().toISOString(),
+
+    database: {
+      status: databaseStatus[dbState] || "unknown",
+      readyState: dbState
+    },
+
+    metrics: getMetrics()
+  });
+});
+
 
 // GET all projects
 app.get("/api/projects", async (req, res) => {
