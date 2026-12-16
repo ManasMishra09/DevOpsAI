@@ -5,7 +5,7 @@ const helmet = require("helmet");
 const { rateLimit } = require("express-rate-limit");
 const mongoose = require("mongoose");
 require("dotenv").config();
-
+const { randomUUID } = require("crypto");
 const Project = require("./models/Project");
 const githubRoutes = require("./routes/github");
 const assistantRoutes = require("./routes/assistant");
@@ -14,15 +14,36 @@ const { recordRequest, getMetrics } = require("./utils/metrics");
 
 const app = express();
 
+// Request correlation ID middleware
+app.use((req, res, next) => {
+  const incomingRequestId = req.get("X-Request-ID");
+
+  // Reuse a valid incoming ID or generate a new one
+  const requestId =
+    incomingRequestId &&
+    /^[a-zA-Z0-9._-]{1,100}$/.test(incomingRequestId)
+      ? incomingRequestId
+      : randomUUID();
+
+  req.requestId = requestId;
+
+  // Return the same ID in the response header
+  res.setHeader("X-Request-ID", requestId);
+
+  next();
+});
+
 // Request logging middleware
 app.use((req, res, next) => {
   const startTime = Date.now();
 
   res.on("finish", () => {
     const duration = Date.now() - startTime;
+
     recordRequest(res.statusCode, duration);
 
     const logData = {
+      requestId: req.requestId,
       method: req.method,
       path: req.originalUrl.split("?")[0],
       statusCode: res.statusCode,
