@@ -6,11 +6,13 @@ const { rateLimit } = require("express-rate-limit");
 const mongoose = require("mongoose");
 require("dotenv").config();
 const { randomUUID } = require("crypto");
+
 const Project = require("./models/Project");
 const githubRoutes = require("./routes/github");
 const assistantRoutes = require("./routes/assistant");
 const logger = require("./utils/logger");
 const { recordRequest, getMetrics } = require("./utils/metrics");
+const validateEnvironment = require("./config/env");
 
 const app = express();
 
@@ -18,7 +20,6 @@ const app = express();
 app.use((req, res, next) => {
   const incomingRequestId = req.get("X-Request-ID");
 
-  // Reuse a valid incoming ID or generate a new one
   const requestId =
     incomingRequestId &&
     /^[a-zA-Z0-9._-]{1,100}$/.test(incomingRequestId)
@@ -26,8 +27,6 @@ app.use((req, res, next) => {
       : randomUUID();
 
   req.requestId = requestId;
-
-  // Return the same ID in the response header
   res.setHeader("X-Request-ID", requestId);
 
   next();
@@ -41,10 +40,10 @@ app.use((req, res, next) => {
     const duration = Date.now() - startTime;
 
     recordRequest(res.statusCode, duration, {
-  requestId: req.requestId,
-  method: req.method,
-  path: req.originalUrl.split("?")[0]
-});
+      requestId: req.requestId,
+      method: req.method,
+      path: req.originalUrl.split("?")[0]
+    });
 
     const logData = {
       requestId: req.requestId,
@@ -109,8 +108,7 @@ app.get("/", (req, res) => {
   });
 });
 
-
-
+// Health endpoint
 app.get("/api/health", (req, res) => {
   const dbState = mongoose.connection.readyState;
 
@@ -123,15 +121,12 @@ app.get("/api/health", (req, res) => {
 
   const database = databaseStatus[dbState] || "unknown";
 
-  // Get current application metrics
   const currentMetrics = getMetrics();
   const requests = currentMetrics.requests;
 
-  // Alert thresholds
   const MAX_RESPONSE_TIME_MS = 1000;
   const MAX_SERVER_ERROR_RATE = 5;
 
-  // Calculate server error rate
   const serverErrorRate =
     requests.total > 0
       ? Number(
@@ -141,7 +136,6 @@ app.get("/api/health", (req, res) => {
 
   const averageResponseTimeMs = requests.averageResponseTimeMs;
 
-  // Collect alerts
   const alerts = [];
 
   if (database !== "connected") {
@@ -172,7 +166,6 @@ app.get("/api/health", (req, res) => {
     });
   }
 
-  // Determine overall service status
   const isUnhealthy = database !== "connected";
   const isDegraded = alerts.length > 0 && !isUnhealthy;
 
@@ -204,9 +197,6 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-
-
-
 // API Metrics Endpoint
 app.get("/api/metrics", (req, res) => {
   const dbState = mongoose.connection.readyState;
@@ -232,7 +222,6 @@ app.get("/api/metrics", (req, res) => {
   });
 });
 
-
 // GET all projects
 app.get("/api/projects", async (req, res) => {
   try {
@@ -246,10 +235,10 @@ app.get("/api/projects", async (req, res) => {
   } catch (error) {
     logger.error("Get projects failed", {
       requestId: req.requestId,
-  method: req.method,
-  path: req.originalUrl.split("?")[0],
-  error: error.message,
-  stack: error.stack
+      method: req.method,
+      path: req.originalUrl.split("?")[0],
+      error: error.message,
+      stack: error.stack
     });
 
     res.status(500).json({
@@ -319,10 +308,10 @@ app.post("/api/projects", async (req, res) => {
 
     logger.error("Create project failed", {
       requestId: req.requestId,
-  method: req.method,
-  path: req.originalUrl.split("?")[0],
-  error: error.message,
-  stack: error.stack
+      method: req.method,
+      path: req.originalUrl.split("?")[0],
+      error: error.message,
+      stack: error.stack
     });
 
     res.status(500).json({
@@ -337,7 +326,6 @@ app.put("/api/projects/:id", async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Validate project ID before processing the request body
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
@@ -345,7 +333,6 @@ app.put("/api/projects/:id", async (req, res) => {
       });
     }
 
-    // Safely handle an empty request body
     const { name, description, techStack, status } = req.body || {};
 
     if (
@@ -417,10 +404,10 @@ app.put("/api/projects/:id", async (req, res) => {
 
     logger.error("Update project failed", {
       requestId: req.requestId,
-  method: req.method,
-  path: req.originalUrl.split("?")[0],
-  error: error.message,
-  stack: error.stack
+      method: req.method,
+      path: req.originalUrl.split("?")[0],
+      error: error.message,
+      stack: error.stack
     });
 
     res.status(500).json({
@@ -458,10 +445,10 @@ app.delete("/api/projects/:id", async (req, res) => {
   } catch (error) {
     logger.error("Delete project failed", {
       requestId: req.requestId,
-  method: req.method,
-  path: req.originalUrl.split("?")[0],
-  error: error.message,
-  stack: error.stack
+      method: req.method,
+      path: req.originalUrl.split("?")[0],
+      error: error.message,
+      stack: error.stack
     });
 
     res.status(500).json({
@@ -470,7 +457,6 @@ app.delete("/api/projects/:id", async (req, res) => {
     });
   }
 });
-
 
 // Handle unknown routes
 app.use((req, res) => {
@@ -521,24 +507,92 @@ mongoose.connection.on("error", (error) => {
   });
 });
 
-// Start backend server
-const PORT = process.env.PORT || 5000;
+// Graceful shutdown
+let server;
+let isShuttingDown = false;
 
+const shutdown = async (signal) => {
+  if (isShuttingDown) {
+    logger.warn("Shutdown already in progress", { signal });
+    return;
+  }
+
+  isShuttingDown = true;
+
+  logger.info("Graceful shutdown initiated", { signal });
+
+  const forceShutdownTimer = setTimeout(() => {
+    logger.error("Graceful shutdown timed out. Forcing exit.");
+    process.exit(1);
+  }, 10000);
+
+  forceShutdownTimer.unref();
+
+  try {
+    if (server) {
+      await new Promise((resolve, reject) => {
+        server.close((error) => {
+          if (error) {
+            reject(error);
+          } else {
+            resolve();
+          }
+        });
+      });
+
+      logger.info("HTTP server closed successfully");
+    }
+
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.connection.close();
+      logger.info("MongoDB connection closed successfully");
+    }
+
+    clearTimeout(forceShutdownTimer);
+
+    logger.info("Backend shutdown completed successfully");
+
+    process.exit(0);
+  } catch (error) {
+    clearTimeout(forceShutdownTimer);
+
+    logger.error("Graceful shutdown failed", {
+      error: error.message,
+      stack: error.stack
+    });
+
+    process.exit(1);
+  }
+};
+
+// Start backend server
 const startServer = async () => {
   try {
-    if (!process.env.MONGODB_URI) {
-      throw new Error("MONGODB_URI is missing from backend/.env");
-    }
+    // Validate configuration before connecting to MongoDB
+    const config = validateEnvironment();
+    const PORT = config.PORT;
 
     await mongoose.connect(process.env.MONGODB_URI);
 
     logger.info("MongoDB Atlas connected successfully");
 
-    app.listen(PORT, () => {
+    server = app.listen(PORT, () => {
       logger.info("DevOpsAI Backend started", {
         port: PORT,
-        environment: process.env.NODE_ENV || "development"
+        environment: config.NODE_ENV
       });
+    });
+
+    server.on("error", (error) => {
+      logger.error("HTTP server error", {
+        error: error.message,
+        stack: error.stack
+      });
+
+      // Ensure startup/runtime listener errors don't leave the process running
+      if (!server.listening) {
+        process.exit(1);
+      }
     });
   } catch (error) {
     logger.error("Backend startup failed", {
@@ -549,5 +603,8 @@ const startServer = async () => {
     process.exit(1);
   }
 };
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
 
 startServer();
