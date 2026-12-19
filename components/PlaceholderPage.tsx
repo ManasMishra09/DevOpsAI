@@ -29,7 +29,7 @@ export default function PlaceholderPage({ title, description }: Props) {
         </h2>
 
         <p className="mt-2 text-sm text-slate-400">
-          This section is ready for development. We'll implement
+          This section is ready for development. We&apos;ll implement
           its functionality in upcoming stages.
         </p>
 

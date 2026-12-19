@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   backend-validation:
-    name: Backend Dependency and Syntax Check
+    name: Backend Dependency, Test and Syntax Check
     runs-on: ubuntu-latest
 
     defaults:
@@ -34,6 +34,9 @@ jobs:
 
       - name: Install backend dependencies
         run: npm ci
+
+      - name: Run backend automated tests
+        run: npm test
 
       - name: Validate backend JavaScript syntax
         run: |
