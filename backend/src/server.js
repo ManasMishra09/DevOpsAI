@@ -80,12 +80,17 @@ app.use(cors({
 // Request body size limit
 app.use(express.json({ limit: "1mb" }));
 
+
 // API rate limiter
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 100,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+
+  // Exclude Kubernetes health checks from rate limiting
+  skip: (req) => req.path === "/health",
+
   message: {
     success: false,
     message: "Too many requests. Please try again later."
