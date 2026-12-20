@@ -1,0 +1,40 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devopsai-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devopsai-frontend
+  template:
+    metadata:
+      labels:
+        app: devopsai-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: ghcr.io/manasmishra09/devopsai-frontend:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 40
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 768Mi
