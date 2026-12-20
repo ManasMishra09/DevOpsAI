@@ -1,5 +1,5 @@
 
-name: Docker CI
+name: Docker CI and Publish
 
 on:
   push:
@@ -11,27 +11,61 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
-  docker-build:
-    name: Build Docker Images
+  docker-build-publish:
+    name: Build and Publish Docker Images
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build backend Docker image
-        run: |
-          docker build \
-            -t devopsai-backend:ci \
-            -f backend/Dockerfile \
-            backend
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-      - name: Build frontend Docker image
-        run: |
-          docker build \
-            -t devopsai-frontend:ci \
-            -f Dockerfile \
-            .
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate backend image metadata
+        id: backend-meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/manasmishra09/devopsai-backend
+          tags: |
+            type=raw,value=latest
+            type=sha
+
+      - name: Build and publish backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.backend-meta.outputs.tags }}
+          labels: ${{ steps.backend-meta.outputs.labels }}
+
+      - name: Generate frontend image metadata
+        id: frontend-meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/manasmishra09/devopsai-frontend
+          tags: |
+            type=raw,value=latest
+            type=sha
+
+      - name: Build and publish frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.frontend-meta.outputs.tags }}
+          labels: ${{ steps.frontend-meta.outputs.labels }}
