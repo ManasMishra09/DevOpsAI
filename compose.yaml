@@ -1,10 +1,7 @@
 
 services:
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    image: devopsai-backend:1.1
+    image: ghcr.io/manasmishra09/devopsai-backend:latest
     container_name: devopsai-backend
     restart: unless-stopped
     env_file:
@@ -23,10 +20,7 @@ services:
       start_period: 40s
 
   frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: devopsai-frontend:1.0
+    image: ghcr.io/manasmishra09/devopsai-frontend:latest
     container_name: devopsai-frontend
     restart: unless-stopped
     ports:
