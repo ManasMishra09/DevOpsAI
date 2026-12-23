@@ -273,10 +273,12 @@ export default function AssistantPage() {
 
             <div className="grid w-full max-w-2xl gap-3 sm:grid-cols-2">
               {[
-                "Explain REST APIs with a JavaScript example",
-                "Help me debug a Node.js application",
-                "Explain Docker and containerization",
-                "How does a CI/CD pipeline work?",
+"Explain REST APIs with a JavaScript example",
+  "Help me debug a Node.js application",
+  "Explain Docker and containerization",
+  "How does a CI/CD pipeline work?",
+  "Investigate all currently running DevOpsAI Kubernetes Pods and report their health.",
+  "Check DevOpsAI Kubernetes Pods for failures, repeated restarts, and unhealthy containers. Investigate any problems you find.",
               ].map((suggestion) => (
                 <button
                   key={suggestion}

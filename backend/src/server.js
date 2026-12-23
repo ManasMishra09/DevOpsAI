@@ -10,6 +10,7 @@ const { randomUUID } = require("crypto");
 const Project = require("./models/Project");
 const githubRoutes = require("./routes/github");
 const assistantRoutes = require("./routes/assistant");
+const logsRoutes = require("./routes/logs");
 const logger = require("./utils/logger");
 const { recordRequest, getMetrics } = require("./utils/metrics");
 const validateEnvironment = require("./config/env");
@@ -102,6 +103,7 @@ app.use("/api", apiLimiter);
 // API routes
 app.use("/api/github", githubRoutes);
 app.use("/api/assistant", assistantRoutes);
+app.use("/api/logs", logsRoutes);
 
 // Root endpoint
 app.get("/", (req, res) => {

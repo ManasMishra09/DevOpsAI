@@ -13,10 +13,11 @@ spec:
       labels:
         app: devopsai-backend
     spec:
+      serviceAccountName: devopsai-log-reader
       containers:
         - name: backend
-          image: ghcr.io/manasmishra09/devopsai-backend:latest
-          imagePullPolicy: Always
+          image: devopsai-backend:stage18-k8s-logs
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5000
           envFrom:
