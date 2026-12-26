@@ -15,9 +15,9 @@ permissions:
 
 jobs:
   docker-build-publish:
-    name: Build and Publish Docker Images
+    name: Build, Scan and Publish Docker Images
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Checkout repository
@@ -34,6 +34,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Backend image
       - name: Generate backend image metadata
         id: backend-meta
         uses: docker/metadata-action@v5
@@ -43,15 +44,17 @@ jobs:
             type=raw,value=latest
             type=sha
 
-      - name: Build and publish backend image
+      - name: Build backend Docker image
         uses: docker/build-push-action@v6
         with:
           context: ./backend
           file: ./backend/Dockerfile
-          push: ${{ github.event_name == 'push' }}
+          push: false
+          load: true
           tags: ${{ steps.backend-meta.outputs.tags }}
           labels: ${{ steps.backend-meta.outputs.labels }}
 
+      # Frontend image
       - name: Generate frontend image metadata
         id: frontend-meta
         uses: docker/metadata-action@v5
@@ -61,11 +64,48 @@ jobs:
             type=raw,value=latest
             type=sha
 
-      - name: Build and publish frontend image
+      - name: Build frontend Docker image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
-          push: ${{ github.event_name == 'push' }}
+          push: false
+          load: true
           tags: ${{ steps.frontend-meta.outputs.tags }}
           labels: ${{ steps.frontend-meta.outputs.labels }}
+
+      # Scan both images before publishing
+      - name: Scan backend image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/manasmishra09/devopsai-backend:latest
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+
+      - name: Scan frontend image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/manasmishra09/devopsai-frontend:latest
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+
+      # Publish only after both security scans pass
+      - name: Publish backend Docker image
+        if: github.event_name == 'push'
+        run: |
+          while IFS= read -r tag; do
+            docker push "$tag"
+          done <<< "${{ steps.backend-meta.outputs.tags }}"
+
+      - name: Publish frontend Docker image
+        if: github.event_name == 'push'
+        run: |
+          while IFS= read -r tag; do
+            docker push "$tag"
+          done <<< "${{ steps.frontend-meta.outputs.tags }}"
