@@ -27,6 +27,11 @@ FROM node:22-alpine AS runner
 
 WORKDIR /app
 
+# Update Alpine packages and remove npm from the runtime image
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx
+
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
