@@ -3,40 +3,90 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: devopsai-backend
+  namespace: devopsai
+
 spec:
   replicas: 1
+
   selector:
     matchLabels:
       app: devopsai-backend
+
   template:
     metadata:
       labels:
         app: devopsai-backend
+
     spec:
       serviceAccountName: devopsai-log-reader
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+
       containers:
         - name: backend
-          image: devopsai-backend:stage18-k8s-logs
+          image: devopsai-backend:stage19-secret-files
           imagePullPolicy: IfNotPresent
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
           ports:
             - containerPort: 5000
+
+          env:
+            - name: PORT
+              value: "5000"
+
+            - name: MONGODB_URI_FILE
+              value: /var/run/secrets/devopsai/MONGODB_URI
+
+            - name: GITHUB_TOKEN_FILE
+              value: /var/run/secrets/devopsai/GITHUB_TOKEN
+
+            - name: GEMINI_API_KEY_FILE
+              value: /var/run/secrets/devopsai/GEMINI_API_KEY
+
           envFrom:
-            - secretRef:
-                name: devopsai-backend-secrets
             - configMapRef:
                 name: devopsai-backend-config
+
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+            - name: backend-secrets
+              mountPath: /var/run/secrets/devopsai
+              readOnly: true
+
+            - name: kube-api-access
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+
           readinessProbe:
             httpGet:
               path: /api/health
               port: 5000
             initialDelaySeconds: 15
             periodSeconds: 10
+
           livenessProbe:
             httpGet:
               path: /api/health
               port: 5000
             initialDelaySeconds: 30
             periodSeconds: 20
+
           resources:
             requests:
               cpu: 100m
@@ -44,3 +94,40 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+
+        - name: backend-secrets
+          secret:
+            secretName: devopsai-backend-secrets
+            defaultMode: 0440
+            items:
+              - key: MONGODB_URI
+                path: MONGODB_URI
+              - key: GITHUB_TOKEN
+                path: GITHUB_TOKEN
+              - key: GEMINI_API_KEY
+                path: GEMINI_API_KEY
+
+        - name: kube-api-access
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace

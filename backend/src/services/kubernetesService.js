@@ -1,8 +1,8 @@
 
 const k8s = require("@kubernetes/client-node");
 
-// Only the DevOpsAI namespace is supported.
-const NAMESPACE = "default";
+// Use the configured DevOpsAI namespace.
+const NAMESPACE = process.env.KUBERNETES_NAMESPACE || "devopsai";
 
 // Restrict access to DevOpsAI application Pods.
 const ALLOWED_POD_PREFIXES = [
@@ -81,12 +81,12 @@ function getContainerDiagnostics(containerStatus) {
         waitingMessage: state.waiting?.message || null,
         lastTermination: lastTermination
             ? {
-                reason: lastTermination.reason || "Unknown",
-                exitCode: lastTermination.exitCode,
-                message: lastTermination.message || null,
-                startedAt: lastTermination.startedAt || null,
-                finishedAt: lastTermination.finishedAt || null,
-            }
+                  reason: lastTermination.reason || "Unknown",
+                  exitCode: lastTermination.exitCode,
+                  message: lastTermination.message || null,
+                  startedAt: lastTermination.startedAt || null,
+                  finishedAt: lastTermination.finishedAt || null,
+              }
             : null,
     };
 }
@@ -145,9 +145,9 @@ async function getPodLogs(podName, options = {}) {
 
     const tailLines = Number.isInteger(requestedLines)
         ? Math.min(
-            Math.max(requestedLines, 1),
-            MAX_TAIL_LINES
-        )
+              Math.max(requestedLines, 1),
+              MAX_TAIL_LINES
+          )
         : DEFAULT_TAIL_LINES;
 
     const api = getKubernetesClient();

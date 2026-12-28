@@ -3,6 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: devopsai-frontend
+  namespace: devopsai
 spec:
   replicas: 1
   selector:
@@ -13,24 +14,51 @@ spec:
       labels:
         app: devopsai-frontend
     spec:
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+
       containers:
         - name: frontend
-          image: ghcr.io/manasmishra09/devopsai-frontend:latest
-          imagePullPolicy: Always
+          image: devopsai-frontend:stage19-security
+          imagePullPolicy: IfNotPresent
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
           ports:
             - containerPort: 3000
+
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: next-cache
+              mountPath: /app/.next/cache
+
           readinessProbe:
             httpGet:
               path: /
               port: 3000
             initialDelaySeconds: 20
             periodSeconds: 10
+
           livenessProbe:
             httpGet:
               path: /
               port: 3000
             initialDelaySeconds: 40
             periodSeconds: 20
+
           resources:
             requests:
               cpu: 100m
@@ -38,3 +66,11 @@ spec:
             limits:
               cpu: 500m
               memory: 768Mi
+
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: next-cache
+          emptyDir:
+            sizeLimit: 128Mi

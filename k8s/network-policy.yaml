@@ -1,0 +1,40 @@
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: devopsai-backend-network-policy
+  namespace: devopsai
+spec:
+  podSelector:
+    matchLabels:
+      app: devopsai-backend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: devopsai-frontend
+      ports:
+        - protocol: TCP
+          port: 5000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: devopsai-frontend-network-policy
+  namespace: devopsai
+spec:
+  podSelector:
+    matchLabels:
+      app: devopsai-frontend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: devopsai
+      ports:
+        - protocol: TCP
+          port: 3000

@@ -5,6 +5,10 @@ const helmet = require("helmet");
 const { rateLimit } = require("express-rate-limit");
 const mongoose = require("mongoose");
 require("dotenv").config();
+
+const loadSecrets = require("./config/loadSecrets");
+loadSecrets();
+
 const { randomUUID } = require("crypto");
 
 const Project = require("./models/Project");

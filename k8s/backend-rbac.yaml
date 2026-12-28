@@ -3,20 +3,21 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: devopsai-log-reader
-  namespace: default
+  namespace: devopsai
+automountServiceAccountToken: true
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: devopsai-log-reader
-  namespace: default
+  namespace: devopsai
 rules:
-  # Read Pod information so the application can list available Pods.
+  # Allow the backend to list and inspect Pods.
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list"]
 
-  # Read logs from Pods.
+  # Allow the backend to retrieve Pod logs.
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
@@ -25,11 +26,11 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: devopsai-log-reader
-  namespace: default
+  namespace: devopsai
 subjects:
   - kind: ServiceAccount
     name: devopsai-log-reader
-    namespace: default
+    namespace: devopsai
 roleRef:
   kind: Role
   name: devopsai-log-reader
